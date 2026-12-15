@@ -30,6 +30,7 @@ import io.netty.handler.codec.http.HttpServerExpectContinueHandler;
 import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.util.ReferenceCountUtil;
+import io.netty.util.concurrent.EventExecutor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -140,8 +141,10 @@ public class RequestRouter extends ChannelInboundHandlerAdapter {
   }
 
   /**
-   * If return type of the handler http method is BodyConsumer, remove {@link HttpObjectAggregator} class if it exists;
-   * otherwise adds the {@link HttpObjectAggregator} to the pipeline if its not present already.
+   * If return type of the handler http method is BodyConsumer, removes {@link HttpObjectAggregator} if it exists
+   * and ensures {@link HttpServerExpectContinueHandler} is present; otherwise removes
+   * {@link HttpServerExpectContinueHandler} if it exists and adds {@link HttpObjectAggregator} if not present.
+   * Dynamically added handlers inherit this handler's {@link EventExecutor} when it is not the channel's event loop.
    */
   @Nullable
   private HttpMethodInfo prepareHandleMethod(HttpRequest httpRequest,
@@ -154,20 +157,21 @@ public class RequestRouter extends ChannelInboundHandlerAdapter {
 
     ctx.channel().attr(HttpDispatcher.METHOD_INFO_KEY).set(methodInfo);
 
-    ChannelPipeline pipeline = ctx.channel().pipeline();
+    ChannelPipeline pipeline = ctx.pipeline();
+    EventExecutor executor = ctx.executor() == ctx.channel().eventLoop() ? null : ctx.executor();
     if (methodInfo.isStreaming()) {
       if (pipeline.get("aggregator") != null) {
         pipeline.remove("aggregator");
       }
       if (pipeline.get("continue") == null) {
-        pipeline.addAfter("router", "continue", new HttpServerExpectContinueHandler());
+        pipeline.addAfter(executor, ctx.name(), "continue", new HttpServerExpectContinueHandler());
       }
     } else {
       if (pipeline.get("continue") != null) {
         pipeline.remove("continue");
       }
       if (pipeline.get("aggregator") == null) {
-        pipeline.addAfter("router", "aggregator", new HttpObjectAggregator(chunkMemoryLimit));
+        pipeline.addAfter(executor, ctx.name(), "aggregator", new HttpObjectAggregator(chunkMemoryLimit));
       }
     }
     return methodInfo;

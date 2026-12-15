@@ -25,6 +25,7 @@ import io.netty.util.concurrent.Promise;
 import io.netty.util.concurrent.ScheduledFuture;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -45,7 +46,7 @@ public class ForwardingOrderedEventExecutor implements OrderedEventExecutor {
 
   @Override
   public EventExecutor next() {
-    return delegate.next();
+    return this;
   }
 
   @Override
@@ -117,7 +118,7 @@ public class ForwardingOrderedEventExecutor implements OrderedEventExecutor {
 
   @Override
   public Iterator<EventExecutor> iterator() {
-    return delegate.iterator();
+    return Collections.<EventExecutor>singleton(this).iterator();
   }
 
   @Override
